@@ -86,6 +86,7 @@ func (s *Sorter) SortPhotos(srcDir, dstDir string, move bool) string {
 		// Определяем год и дату файла
 		year := extractYear(f, path)
 		fileDate := extractDateTime(f, path) // новая функция для точного времени
+		f.Close()
 
 		targetDir := filepath.Join(dstDir, strconv.Itoa(year))
 		if err := os.MkdirAll(targetDir, 0755); err != nil {
@@ -96,27 +97,39 @@ func (s *Sorter) SortPhotos(srcDir, dstDir string, move bool) string {
 
 		dstFile := safeName(targetDir, filepath.Base(path))
 
+		operation := "cp"
+
 		if move {
-			err = os.Rename(path, dstFile)
+			err = os.Rename(path, dstFile) // Пытаемся переименовать вместо cp-mv
 			if err != nil {
-				err = copyFile(path, dstFile)
+				err = copyFile(path, dstFile) // Если не получилось переименовать-  копируем
 				if err == nil {
-					_ = os.Remove(path)
+					removeErr := os.Remove(path)
+					if removeErr != nil {
+						addLog(fmt.Sprintf("⚠️ Не удалось удалить исходный файл: %s (%v)", path, removeErr))
+					}
 				}
+			}
+			if err == nil {
+				operation = "mv"
 			}
 		} else {
 			err = copyFile(path, dstFile)
+			if err == nil {
+				operation = "cp"
+			}
 		}
 
 		if err != nil {
-			addLog(fmt.Sprintf("❌ Ошибка копирования: %s → %s (%v)", path, dstFile, err))
+			addLog(fmt.Sprintf("❌ Ошибка %s: %s → %s (%v)", operation, path, dstFile, err)) // Форируем переменные в файле лога.
 			errorsCount++
 			return nil
 		}
 
 		// Запись в лог-файл
-		logLine := fmt.Sprintf("%s | %s | %s | %s\n",
+		logLine := fmt.Sprintf("%s | %s | %s | %s | %s\n",
 			time.Now().Format("2006-01-02 15:04:05"),
+			operation,
 			path,
 			fileDate.Format("2006-01-02 15:04:05"),
 			filepath.Base(dstFile),
@@ -137,6 +150,7 @@ func (s *Sorter) SortPhotos(srcDir, dstDir string, move bool) string {
 	addLog(fmt.Sprintf("Скопировано/перемещено: %d", copied))
 	addLog(fmt.Sprintf("Пропущено: %d", skipped))
 	addLog(fmt.Sprintf("Ошибок: %d", errorsCount))
+	addLog(fmt.Sprintf("Тип операции: %s", ternary(move, "mv (перемещение)", "cp (копирование)")))
 
 	return strings.Join(logs, "\n")
 }
@@ -245,17 +259,29 @@ func copyFile(src, dst string) error {
 
 	out, err := os.Create(dst)
 	if err != nil {
+		in.Close()
 		return err
 	}
-	defer out.Close()
+	defer func() {
+		_ = out.Close()
+	}()
 
-	_, err = io.Copy(out, in)
-	if err != nil {
+	// Копирование содержимого
+	if _, err = io.Copy(out, in); err != nil {
 		return err
 	}
 
-	info, _ := os.Stat(src)
-	_ = os.Chtimes(dst, info.ModTime(), info.ModTime())
+	// Принудительно сбрасываем буфер на дис
+	if err = out.Sync(); err != nil {
+		return err
+	}
+
+	// Копируем дату модификации
+	if info, err := os.Stat(src); err == nil {
+		_ = os.Chtimes(dst, info.ModTime(), info.ModTime())
+		_ = os.Chmod(dst, info.Mode()) // 👈 также переносим права доступа
+	}
+
 	return nil
 }
 
