@@ -6,9 +6,24 @@
     <title>PhotoSorter</title>
 </head>
 <body>
-<progress id="progressBar" value="0" max="100"></progress>
-<span id="progressText"></span>
-<div id="app"></div>
-<script src="./src/main.js" type="module"></script>
+    <div id="app">
+  <h1>Photo Sorter</h1>
+  <div>
+    <label>Исходная папка:</label>
+    <input type="text" id="srcDir" />
+    <button id="btnSrc">Выбрать</button>
+  </div>
+  <div>
+    <label>Папка назначения:</label>
+    <input type="text" id="dstDir" />
+    <button id="btnDst">Выбрать</button>
+  </div>
+  <div>
+    <button id="run">GO</button>
+  </div>
+  <pre id="log"></pre>
+</div>
+<script type="module" src="/src/main.js"></script>
+
 </body>
 </html>

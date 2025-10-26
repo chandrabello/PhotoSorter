@@ -26,6 +26,7 @@ func main() {
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},
+		OnStartup: app.Startup,
 		Windows: &windows.Options{
 			WebviewIsTransparent: false,
 		},

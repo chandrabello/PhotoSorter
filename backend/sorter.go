@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/rwcarlsen/goexif/exif"
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 type Sorter struct {
@@ -25,9 +26,11 @@ func NewSorter() *Sorter {
 
 func (s *Sorter) Startup(ctx context.Context) {
 	s.ctx = ctx
+	fmt.Println("✅ Backend Sorter инициализирован")
 }
 
-// SortPhotos — основной метод, который можно вызвать из GUI.
+// Методы для GUI
+// SortPhotos — основной метод
 func (s *Sorter) SortPhotos(srcDir, dstDir string, move bool) string {
 	logs := []string{}
 	addLog := func(msg string) {
@@ -110,7 +113,7 @@ func (s *Sorter) SortPhotos(srcDir, dstDir string, move bool) string {
 			errorsCount++
 			return nil
 		}
-		
+
 		// Запись в лог-файл
 		logLine := fmt.Sprintf("%s | %s | %s | %s\n",
 			time.Now().Format("2006-01-02 15:04:05"),
@@ -136,6 +139,39 @@ func (s *Sorter) SortPhotos(srcDir, dstDir string, move bool) string {
 	addLog(fmt.Sprintf("Ошибок: %d", errorsCount))
 
 	return strings.Join(logs, "\n")
+}
+
+// SelectSourceDir — открывает диалог выбора исходной папки
+func (s *Sorter) SelectSourceDir() (string, error) {
+	if s.ctx == nil {
+		return "", fmt.Errorf("контекст не инициализирован")
+	}
+	dir, err := runtime.OpenDirectoryDialog(s.ctx, runtime.OpenDialogOptions{
+		Title: "Выберите исходную папку",
+	})
+	if err != nil {
+		return "", fmt.Errorf("ошибка выбора папки: %v", err)
+	}
+	fmt.Printf("Выбрана исходная папка: %s\n", dir)
+	return dir, nil
+}
+
+// SelectDestDir — открывает диалог выбора папки назначения
+func (s *Sorter) SelectDestDir() (string, error) {
+	if s.ctx == nil {
+		return "", fmt.Errorf("контекст не инициализирован")
+	}
+
+	fmt.Println("Открытие диалога выбора целевой папки...")
+	dir, err := runtime.OpenDirectoryDialog(s.ctx, runtime.OpenDialogOptions{
+		Title: "Выберите целевую папку для сортировки",
+	})
+	if err != nil {
+		return "", fmt.Errorf("ошибка выбора папки: %v", err)
+	}
+
+	fmt.Printf("Выбрана целевая папка: %s\n", dir)
+	return dir, nil
 }
 
 // ---------- ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ----------

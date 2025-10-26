@@ -1,54 +1,56 @@
 import './style.css';
 import './app.css';
-import { SortPhotos } from '../wailsjs/go/backend/Sorter';
+import { SelectSourceDir, SelectDestDir, SortPhotos } from "../wailsjs/go/backend/Sorter.js";
 
-document.querySelector('#app').innerHTML = `
-<div>
-  <h1>Photo Sorter</h1>
-  <div>
-    <label>Исходная папка:</label>
-    <input type="text" id="srcDir" />
-    <button id="chooseSrc">Выбрать</button>
-  </div>
-  <div>
-    <label>Папка назначения:</label>
-    <input type="text" id="dstDir" />
-    <button id="chooseDst">Выбрать</button>
-  </div>
-  <div>
-    <button id="run">Сортировать</button>
-  </div>
-  <pre id="log"></pre>
-</div>
-`;
+window.addEventListener("DOMContentLoaded", () => {
+  console.log("✅ DOMContentLoaded backend готов");
+  const srcInput = document.getElementById("srcDir");
+  const dstInput = document.getElementById("dstDir");
+  const logEl = document.getElementById("log");
 
-const srcInput = document.getElementById('srcDir');
-const dstInput = document.getElementById('dstDir');
-const logEl = document.getElementById('log');
+  // ждём пока window.go инициализируется
+  const waitForBackend = setInterval(() => {
+    if (window.go && window.go.backend && window.go.backend.Sorter) {
+      clearInterval(waitForBackend);
 
-// Кнопки выбора папки
-document.getElementById('chooseSrc').onclick = async () => {
-    const folder = await window.runtime.OpenDirectoryDialog();
-    if (folder) srcInput.value = folder;
-};
-document.getElementById('chooseDst').onclick = async () => {
-    const folder = await window.runtime.OpenDirectoryDialog();
-    if (folder) dstInput.value = folder;
-};
-
-// Кнопка запуска сортировки
-document.getElementById('run').onclick = async () => {
-    const srcDir = srcInput.value;
-    const dstDir = dstInput.value;
-    if (!srcDir || !dstDir || srcDir == dstDir) {
-        logEl.innerText = "❌ Укажите исходную и целевую папки";
-        return;
-    }
-    logEl.innerText = "⏳ Идёт сортировка...";
+       // Кнопка выбора исходной папки
+  document.getElementById("btnSrc").addEventListener("click", async () => {
     try {
-        const result = await SortPhotos(srcDir, dstDir, false);
-        logEl.innerText = result;
-    } catch (err) {
-        logEl.innerText = "❌ Ошибка: " + err;
+      console.log("Выбор исходной папки...");
+      const dir = await SelectSourceDir();
+      console.log("Выбрана папка:", dir);
+      if (dir) srcInput.value = dir;
+    } catch (error) {
+      console.error("Ошибка выбора папки:", error);
+      logEl.innerText = "❌ Ошибка выбора папки: " + error;
     }
-};
+  });
+
+  // Кнопка выбора папки назначения
+  document.getElementById("btnDst").addEventListener("click", async () => {
+    try {
+      console.log("Выбор целевой папки...");
+      const dir = await SelectDestDir();
+      console.log("Выбрана папка:", dir);
+      if (dir) dstInput.value = dir;
+    } catch (error) {
+      console.error("Ошибка выбора папки:", error);
+      logEl.innerText = "❌ Ошибка выбора папки: " + error;
+    }
+  });
+
+      // Кнопка запуска сортировки
+      document.getElementById('run').addEventListener("click", async () => {
+        const srcDir = srcInput.value;
+        const dstDir = dstInput.value;
+        if (!srcDir || !dstDir || srcDir === dstDir) {
+          logEl.innerText = "❌ Укажите исходную и целевую папки";
+          return;
+        }
+        logEl.innerText = "⏳ Идёт сортировка...";
+        const result = await window.go.backend.Sorter.SortPhotos(srcDir, dstDir, false);
+        logEl.innerText = result;
+      });
+    }
+  }, 50); // проверяем каждые 50 мс
+});
