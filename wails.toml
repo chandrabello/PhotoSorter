@@ -1,0 +1,10 @@
+name = "PhotoSorter"
+author = "Ant"
+description = "Photo sorting app built with Wails v2"
+
+[frontend]
+dir = "frontend"
+install = "npm install"
+build = "npm run build"
+devserver = ""
+# Для стабильного dev используем dist вместо прямого Vite dev
