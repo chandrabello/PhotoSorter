@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -52,10 +51,13 @@ func (s *Sorter) SortPhotos(srcDir, dstDir string, move bool) string {
 	}
 	defer logFile.Close()
 
+	startTime := time.Now()
 	total := 0
 	copied := 0
 	skipped := 0
 	errorsCount := 0
+	imagesCount := 0
+	videosCount := 0
 
 	err = filepath.WalkDir(srcDir, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -69,10 +71,17 @@ func (s *Sorter) SortPhotos(srcDir, dstDir string, move bool) string {
 
 		total++
 
-		// Пропускаем файлы, не являющиеся изображениями
-		if !isImageFile(path) {
+		// Пропускаем файлы, не являющиеся медиа
+		isImg, isVid := isMediaFile(path)
+		if !isImg && !isVid {
 			skipped++
 			return nil
+		}
+
+		if isImg {
+			imagesCount++
+		} else if isVid {
+			videosCount++
 		}
 
 		f, err := os.Open(path)
@@ -85,7 +94,13 @@ func (s *Sorter) SortPhotos(srcDir, dstDir string, move bool) string {
 
 		// Определяем год и дату файла
 		year := extractYear(f, path)
-		fileDate := extractDateTime(f, path) // новая функция для точного времени
+		var fileDate time.Time
+		if isImg {
+			fileDate = extractDateTime(f, path)
+		} else {
+			info, _ := os.Stat(path)
+			fileDate = info.ModTime()
+		}
 		f.Close()
 
 		targetDir := filepath.Join(dstDir, strconv.Itoa(year))
@@ -120,23 +135,29 @@ func (s *Sorter) SortPhotos(srcDir, dstDir string, move bool) string {
 			}
 		}
 
+		fileType := "IMG"
+		if isVid {
+			fileType = "VID"
+		}
+
 		if err != nil {
-			addLog(fmt.Sprintf("❌ Ошибка %s: %s → %s (%v)", operation, path, dstFile, err)) // Форируем переменные в файле лога.
+			addLog(fmt.Sprintf("❌ Ошибка %s: %s → %s  %s (%v)", operation, path, fileType, dstFile, err)) // Форируем переменные в файле лога.
 			errorsCount++
 			return nil
 		}
 
 		// Запись в лог-файл
-		logLine := fmt.Sprintf("%s | %s | %s | %s | %s\n",
+		logLine := fmt.Sprintf("%s | %s | %s  | %s | %s | %s\n",
 			time.Now().Format("2006-01-02 15:04:05"),
 			operation,
 			path,
 			fileDate.Format("2006-01-02 15:04:05"),
 			filepath.Base(dstFile),
+			fileType,
 		)
 		_, _ = logFile.WriteString(logLine)
 
-		addLog(fmt.Sprintf("✅ %s → %s", filepath.Base(path), strconv.Itoa(year)))
+		//addLog(fmt.Sprintf("✅ %s → %s", filepath.Base(path), strconv.Itoa(year)))
 		copied++
 		return nil
 	})
@@ -145,12 +166,15 @@ func (s *Sorter) SortPhotos(srcDir, dstDir string, move bool) string {
 		addLog(fmt.Sprintf("⚠️ Ошибка обхода: %v", err))
 	}
 
+	elapsed := time.Since(startTime)
+
 	addLog("---- РЕЗУЛЬТАТ ----")
-	addLog(fmt.Sprintf("Всего файлов: %d", total))
+	addLog(fmt.Sprintf("Всего файлов: %d (Фото: %d, Видео: %d)", total, imagesCount, videosCount))
 	addLog(fmt.Sprintf("Скопировано/перемещено: %d", copied))
 	addLog(fmt.Sprintf("Пропущено: %d", skipped))
 	addLog(fmt.Sprintf("Ошибок: %d", errorsCount))
 	addLog(fmt.Sprintf("Тип операции: %s", ternary(move, "mv (перемещение)", "cp (копирование)")))
+	addLog(fmt.Sprintf("Время обработки: %s", elapsed.Truncate(time.Second)))
 
 	return strings.Join(logs, "\n")
 }
@@ -189,22 +213,15 @@ func (s *Sorter) SelectDestDir() (string, error) {
 }
 
 // ---------- ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ----------
-
-func isImageFile(path string) bool {
+func isMediaFile(path string) (isImage bool, isVideo bool) {
 	ext := strings.ToLower(filepath.Ext(path))
 	switch ext {
 	case ".jpg", ".jpeg", ".png", ".tif", ".tiff", ".bmp", ".gif", ".heic":
-		return true
+		return true, false
+	case ".mp4", ".mov", ".avi", ".mkv", ".hevc", ".mts", ".3gp", ".wmv", ".MP4", ".m4v":
+		return false, true
 	}
-	f, err := os.Open(path)
-	if err != nil {
-		return false
-	}
-	defer f.Close()
-	head := make([]byte, 512)
-	n, _ := io.ReadFull(f, head)
-	ct := http.DetectContentType(head[:n])
-	return strings.HasPrefix(ct, "image/")
+	return false, false
 }
 
 func extractYear(f *os.File, path string) int {
